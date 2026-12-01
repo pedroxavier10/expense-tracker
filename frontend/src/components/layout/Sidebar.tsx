@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useLocale } from "@/components/LocaleProvider";
 import { NAV_ITEMS } from "@/components/layout/navItems";
 import { SUPPORTED_LOCALES, type Locale } from "@/lib/i18n";
+import { APP_VERSION } from "@/lib/version";
 
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
@@ -127,6 +128,9 @@ export function Sidebar() {
           </svg>
           {!collapsed && <span>{t("signOut")}</span>}
         </button>
+        {!collapsed && (
+          <p className="px-2 pt-1 text-[10px] text-ink-muted/70">v{APP_VERSION}</p>
+        )}
       </div>
     </nav>
   );

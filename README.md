@@ -304,3 +304,14 @@ in this repo.
 ## License
 
 Personal project. Do what you want with it.
+
+## TODO
+- Criar a aplicação mobile
+- Produção (produção grátis)
+- Produção, como fazer com as variaves dos .env
+- Produção, como ter uma boa gestão de versões
+- Produção, backup da base de dados
+
+- Autocompletar descrição e valor no form ("Ginás…" → Ginásio 35€)
+- Aviso de possível duplicado (mesmo valor, descrição e dia)
+- Fotografia de talão na PWA → despesa pré-preenchida (modelo de visão)

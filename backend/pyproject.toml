@@ -1,6 +1,6 @@
 [project]
 name = "expense-tracker-api"
-version = "0.1.0"
+version = "1.0.0"
 description = "Personal expense tracker API built with FastAPI"
 requires-python = ">=3.11"
 dependencies = [

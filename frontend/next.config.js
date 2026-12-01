@@ -1,3 +1,5 @@
+const { version } = require("./package.json");
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -5,6 +7,8 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_API_URL:
       process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1",
+    // package.json is the single source of truth for the frontend version.
+    NEXT_PUBLIC_APP_VERSION: version,
   },
   async headers() {
     return [

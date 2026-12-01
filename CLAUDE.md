@@ -142,6 +142,14 @@ POST   /api/v1/import-export/import            # multipart; 409 if >=10 duplicat
 - For locale-aware currency/date use `useFormat()` (`lib/useFormat.ts`) instead of the static `formatCurrency` / `formatDate`
 - The selected locale is persisted on `users.language` and mirrored to `localStorage["app_locale"]`; the chat system prompt picks the locale from there too
 
+## Production and Releases
+
+- Production runs on a single Oracle Cloud Always Free VM (ARM64): Caddy (HTTPS) → `web` / `api` → PostgreSQL, all in `deploy/docker-compose.prod.yml`. Setup and operation: `docs/DEPLOY.md`. The prod compose project is named `expense-tracker-prod` so it never collides with the dev compose project.
+- Single origin: Caddy serves the frontend on `/` and the API on `/api/*`, so the frontend image is built with the relative `NEXT_PUBLIC_API_URL=/api/v1`. Images must stay multi-arch compatible (`arm64`).
+- Keep **one** uvicorn worker in production: the recurring-expenses job runs in-process (APScheduler) and would run once per worker.
+- Versioning is SemVer; the git tag `vX.Y.Z` is the source of truth. `backend/pyproject.toml` and `frontend/package.json` (+ lockfile) must carry the same number. `GET /health` reports `{status, version, commit}`. Process: `docs/RELEASING.md`.
+- Production secrets live only in `deploy/.env` on the server (git-ignored); `deploy/.env.example` documents them.
+
 ## Project-Local Agents and Skills
 
 The `.claude/` directory defines specialized agents and skills. Use them for:

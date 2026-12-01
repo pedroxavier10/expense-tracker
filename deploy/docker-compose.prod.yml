@@ -1,0 +1,120 @@
+# Production stack for a single VM (Oracle Cloud Always Free, ARM64).
+#
+#   internet --443--> caddy --/api/*, /health--> api --> db
+#                           \--everything else--> web
+#
+# Only Caddy publishes ports. db, api and web are reachable solely through the
+# Docker network, and db sits on an internal network with no route out.
+#
+# Run from this directory, with a `.env` next to this file (see .env.example):
+#   docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
+# To build the images on the machine instead of pulling them (needs the repo checkout):
+#   docker compose -f docker-compose.prod.yml build
+# Distinct from the dev compose project (also "expense-tracker"), so that running
+# this file on a dev machine can never touch the dev containers or volumes.
+name: expense-tracker-prod
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env (e.g. my-expenses.duckdns.org)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    logging: *default-logging
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: expense_user
+      POSTGRES_DB: expense_tracker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U expense_user -d expense_tracker"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+    logging: *default-logging
+
+  api:
+    image: ${IMAGE_PREFIX:-ghcr.io/pedroxavier10/expense-tracker}-api:${APP_TAG:-latest}
+    build:
+      context: ../backend
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # Optional/tunable settings (LLM_*, RECURRING_*, ...) come straight from .env.
+    env_file: .env
+    # Values below are forced and win over .env.
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+      DATABASE_URL: postgresql+psycopg://expense_user:${POSTGRES_PASSWORD}@db:5432/expense_tracker
+      CORS_ORIGINS: https://${DOMAIN}
+      GOOGLE_AUTH_ENABLED: "true"
+    # Migrations run on every start (idempotent). Keep a SINGLE worker: the
+    # monthly recurring-expenses job runs in-process (APScheduler) and would
+    # run once per worker otherwise. --forwarded-allow-ips is safe here because
+    # the API is only reachable through Caddy; it makes FastAPI redirects use https.
+    command: >
+      sh -c "alembic upgrade head &&
+             exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
+             --proxy-headers --forwarded-allow-ips='*'"
+    networks:
+      - internal
+      - default
+    logging: *default-logging
+
+  web:
+    image: ${IMAGE_PREFIX:-ghcr.io/pedroxavier10/expense-tracker}-web:${APP_TAG:-latest}
+    build:
+      context: ../frontend
+      target: prod
+      args:
+        # Relative on purpose: the browser calls the same origin Caddy serves,
+        # so the image does not depend on the domain and CORS is not involved.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    logging: *default-logging
+
+networks:
+  # No route to the outside world: only the api can reach the database.
+  internal:
+    internal: true
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

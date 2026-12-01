@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
+    # Git commit the running image was built from. Injected at image build time
+    # (Docker build arg GIT_COMMIT) and reported by /health.
+    app_commit: str = "unknown"
 
     # Database
     database_url: str = Field(
